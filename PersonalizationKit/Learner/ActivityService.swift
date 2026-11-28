@@ -48,7 +48,16 @@ public class ActivityService {
     /// Access to activity history must be serialized.
     /// This service is called from UI + async Task contexts; unsynchronized mutations can crash at runtime.
     private let historyQueue = DispatchQueue(label: "PersonalizationKit.ActivityService.historyQueue", qos: .utility)
-    private var _localActivityHistory: [ActivityLog]?
+    private var _localActivityHistory: [ActivityLog]? {
+        didSet { _historyIndex = nil }
+    }
+
+    /// The history grouped by activity id, in its original order — built on
+    /// the first lookup after a change. `getActivity` runs for every row a
+    /// list draws (a lesson row asks once per page), and filtering the whole
+    /// history each time made long lists stutter as they scrolled once the
+    /// history grew into the thousands. Only touched on `historyQueue`.
+    private var _historyIndex: [String: [ActivityLog]]?
     
     public var localActivityHistory: [ActivityLog]? {
         get { historyQueue.sync { _localActivityHistory } }
@@ -306,14 +315,18 @@ public class ActivityService {
     }
     
     public func getActivity(activityId: String, type: String? = nil, value: String? = nil, logic: ValueLogic = .max) -> ActivityLog? {
-        let localActivityHistory = historyQueue.sync { _localActivityHistory }
-        guard let localActivityHistory else {
+        let logsForId: [ActivityLog]? = historyQueue.sync {
+            guard let history = _localActivityHistory else { return nil }
+            if _historyIndex == nil { _historyIndex = Dictionary(grouping: history, by: \.activityId) }
+            return _historyIndex?[activityId] ?? []
+        }
+        guard let logsForId else {
             return nil
         }
         
-        // Filter activity logs
-        let activityLogs = localActivityHistory.filter {
-            $0.activityId == activityId && (type == nil || $0.type == type) && (value == nil || $0.value == value)
+        // Filter activity logs (this id's only, in their original order)
+        let activityLogs = logsForId.filter {
+            (type == nil || $0.type == type) && (value == nil || $0.value == value)
         }
         
         if !activityLogs.isEmpty {
