@@ -81,8 +81,8 @@ class Analytics(
             activityId = activityId,
             type = type,
             value = value,
-            startDate = startDate,
-            completionDate = completionDate,
+            startDate = ActivityLog.formatDate(startDate),
+            completionDate = ActivityLog.formatDate(completionDate),
             buildVersion = buildVersion,
             sessionNumber = currentSessionNumber,
             learnerId = learnerService.learnerId

@@ -3,3 +3,8 @@ Podfile.lock
 Pods/
 xcshareddata/
 xcuserdata/
+# Android module build output
+android/build/
+.gradle/
+.build/
+.swiftpm/

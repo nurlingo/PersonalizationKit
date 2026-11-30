@@ -95,12 +95,13 @@ Add as a git submodule:
 git submodule add git@github.com:iOSerler/PersonalizationKit.git
 ```
 
-Add to your Podfile:
-```ruby
-pod 'PersonalizationKit', :path => "./PersonalizationKit"
-```
+Then either:
 
-Run `pod install`.
+- **CocoaPods** (namaz, joode). Add to your Podfile and run `pod install`:
+  ```ruby
+  pod 'PersonalizationKit', :path => "./PersonalizationKit"
+  ```
+- **Swift Package Manager** (Karam). In Xcode: *File → Add Package Dependencies… → Add Local…*, choose the submodule folder, and link the `PersonalizationKit` library to the app target. `Package.swift` reads the same sources as the podspec.
 
 ### Setup
 
@@ -197,7 +198,22 @@ let isCompleted = ActivityService.shared.getActivity(
 
 ### Installation
 
-Add the PersonalizationKit source files to your project, or include as a module.
+`android/` is a Gradle library module. Include it from the submodule, so every app runs the same code (don't copy the sources into the app):
+
+```kotlin
+// settings.gradle.kts
+include(":personalizationkit")
+project(":personalizationkit").projectDir = file("../PersonalizationKit/android")
+
+// app/build.gradle.kts
+dependencies {
+    implementation(project(":personalizationkit"))
+}
+```
+
+The app's build provides the Android Gradle plugin. With AGP 8 it must also have the Kotlin Android plugin on its classpath; AGP 9 compiles Kotlin itself. The module brings Gson, OkHttp, coroutines and LiveData, plus the R8 rules Gson needs (`consumer-rules.pro`).
+
+Its code is namaz-android's (`com.nurios.namazapp.personalization`), which is newer than the files that were here: log fields in snake_case as the backend expects, `didMerge`, `current_bundle_version`. namaz-android and joode-android can move to the module instead of keeping their own copies.
 
 ### Setup
 

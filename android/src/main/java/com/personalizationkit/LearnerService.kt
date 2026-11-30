@@ -5,6 +5,8 @@ import android.os.Build
 import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.MutableLiveData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -30,9 +32,25 @@ class LearnerService(
         private const val LEARNER_PROPERTIES_KEY = "learner_properties"
         private const val LAST_REMOTE_UPDATE_KEY = "last_learner_update"
 
+        /**
+         * Ticks when merging a remote learner actually changed a property.
+         *
+         * The merge lands asynchronously, after the first screens have drawn,
+         * and it can change what the app is allowed to show — a server-granted
+         * `user_role` is the reason this exists. Anything reading those
+         * properties has to be told to look again rather than waiting for the
+         * next launch. iOS parity: the `learnerDidMerge` notification.
+         *
+         * Only fires on a real change, so an unchanged launch — the common
+         * case — costs no rebuild.
+         */
+        private val _didMerge = MutableLiveData<Long>()
+        val didMerge: LiveData<Long> = _didMerge
+
         // Property keys
         const val PROP_PLATFORM = "platform"
         const val PROP_BUNDLE_VERSION_AT_INSTALL = "bundleVersionAtInstall"
+        const val PROP_CURRENT_BUNDLE_VERSION = "current_bundle_version"
     }
 
     private val scope = CoroutineScope(Dispatchers.IO)
@@ -83,6 +101,13 @@ class LearnerService(
         if (getProperty(PROP_BUNDLE_VERSION_AT_INSTALL) == null) {
             setProperty(PROP_BUNDLE_VERSION_AT_INSTALL, buildVersion)
         }
+
+        // The build running right now, overwritten every launch — iOS parity
+        // (AppDelegate sets `current_bundle_version` from CFBundleVersion).
+        // Without it a learner records only where they started, so there is no
+        // way to tell which build a user is on when they report a problem:
+        // `bundleVersionAtInstall` is written once and never again.
+        setProperty(PROP_CURRENT_BUNDLE_VERSION, buildVersion)
 
         Log.d(TAG, "🎓 Learner initialized: $learnerId, platform: $platformInfo")
 
@@ -173,7 +198,13 @@ class LearnerService(
         return try {
             val json = preferences.getString(LEARNER_PROPERTIES_KEY, null) ?: return emptyMap()
             val type = object : TypeToken<Map<String, String>>() {}.type
-            gson.fromJson(json, type) ?: emptyMap()
+            val loaded: Map<String, String> = gson.fromJson(json, type) ?: emptyMap()
+            // Same reason as in mergeLearnerProperties: a null value already
+            // persisted by an earlier build would otherwise be handed out as if
+            // it were a real property.
+            loaded.entries.mapNotNull { (key, value) ->
+                (value as String?)?.let { key to it }
+            }.toMap()
         } catch (e: Exception) {
             Log.e(TAG, "Error loading learner properties", e)
             emptyMap()
@@ -282,10 +313,20 @@ class LearnerService(
     }
 
     private fun mergeLearnerProperties(remote: LearnerData) {
-        val localProps = loadProperties().toMutableMap()
+        val before = loadProperties()
+        val localProps = before.toMutableMap()
         val serverOverrides = remote.serverOverrides ?: emptyMap()
 
-        remote.properties.forEach { (key, value) ->
+        // Gson fills a Map<String, String> from whatever the JSON holds, so a null
+        // in the document arrives as a null value in spite of the declared type.
+        // Drop those instead of storing them: a key with no value carries no
+        // information, and an override flag on it would replace a good local value
+        // with nothing. iOS drops them per key for the same reason.
+        val remoteProperties = remote.properties.entries.mapNotNull { (key, value) ->
+            (value as String?)?.takeIf { it.isNotEmpty() }?.let { key to it }
+        }.toMap()
+
+        remoteProperties.forEach { (key, value) ->
             val shouldOverride = serverOverrides[key] == true
 
             if (shouldOverride) {
@@ -298,7 +339,10 @@ class LearnerService(
             // If local has value and no override, keep local
         }
 
-        saveProperties(localProps)
+        if (localProps != before) {
+            saveProperties(localProps)
+            _didMerge.postValue(System.currentTimeMillis())
+        }
     }
 
     /**
