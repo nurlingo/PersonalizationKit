@@ -66,7 +66,7 @@ class LearnerService(
     /**
      * Configure remote sync.
      */
-    fun configureRemoteSync(serverUrl: String, collectionName: String, apiKey: String) {
+    fun configureRemoteSync(serverUrl: String, collectionName: String, apiKey: String? = null) {
         this.learnerUrl = "$serverUrl/learner/$collectionName"
         this.apiKey = apiKey
         Log.d(TAG, "Remote sync configured: $learnerUrl")
@@ -120,7 +120,7 @@ class LearnerService(
      * Matches iOS LearnerService.kickstartRemoteLearner().
      */
     fun kickstartRemoteLearner() {
-        if (learnerUrl == null || apiKey == null) {
+        if (learnerUrl == null) {
             Log.d(TAG, "Remote sync not configured, skipping")
             return
         }
@@ -223,7 +223,7 @@ class LearnerService(
     // Remote sync methods
 
     private fun syncToRemoteIfNeeded() {
-        if (learnerUrl == null || apiKey == null) return
+        if (learnerUrl == null) return
 
         // Throttle updates to once per minute (matches iOS)
         val lastUpdate = preferences.getLong(LAST_REMOTE_UPDATE_KEY, 0)
@@ -242,12 +242,11 @@ class LearnerService(
 
     private suspend fun getRemoteLearner(): LearnerData? {
         val url = learnerUrl ?: return null
-        val key = apiKey ?: return null
 
         val request = Request.Builder()
             .url("$url/${learnerId.lowercase()}")
             .get()
-            .addHeader("x-api-key", key)
+            .withApiKey()
             .build()
 
         val response = httpClient.newCall(request).execute()
@@ -262,7 +261,6 @@ class LearnerService(
 
     private suspend fun createRemoteLearner() {
         val url = learnerUrl ?: return
-        val key = apiKey ?: return
 
         val learnerData = LearnerData(
             id = learnerId,
@@ -276,7 +274,7 @@ class LearnerService(
             .url(url)
             .post(requestBody)
             .addHeader("Content-Type", "application/json")
-            .addHeader("x-api-key", key)
+            .withApiKey()
             .build()
 
         val response = httpClient.newCall(request).execute()
@@ -288,7 +286,6 @@ class LearnerService(
 
     private suspend fun updateRemoteLearner() {
         val url = learnerUrl ?: return
-        val key = apiKey ?: return
 
         val learnerData = LearnerData(
             id = learnerId,
@@ -302,7 +299,7 @@ class LearnerService(
             .url(url)
             .put(requestBody)
             .addHeader("Content-Type", "application/json")
-            .addHeader("x-api-key", key)
+            .withApiKey()
             .build()
 
         val response = httpClient.newCall(request).execute()
@@ -353,4 +350,6 @@ class LearnerService(
         val properties: Map<String, String>,
         val serverOverrides: Map<String, Boolean>? = null
     )
+    /** The backend checks no key on /analytics and /learner; one is sent only if the app gives it. */
+    private fun Request.Builder.withApiKey(): Request.Builder = apply { apiKey?.let { header("x-api-key", it) } }
 }
