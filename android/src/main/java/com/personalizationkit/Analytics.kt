@@ -81,8 +81,8 @@ class Analytics(
             activityId = activityId,
             type = type,
             value = value,
-            startDate = startDate,
-            completionDate = completionDate,
+            startDate = ActivityLog.formatDate(startDate),
+            completionDate = ActivityLog.formatDate(completionDate),
             buildVersion = buildVersion,
             sessionNumber = currentSessionNumber,
             learnerId = learnerService.learnerId
@@ -173,7 +173,8 @@ object PersonalizationKit {
      * @param serverUrl Server URL for remote sync (e.g., "https://backend.namaz.live")
      * @param learnerCollectionName Collection name for learner data
      * @param analyticsCollectionName Collection name for analytics data
-     * @param apiKey API key for authentication
+     * @param apiKey Optional: sent as x-api-key when given. The backend doesn't check it on
+     *   /analytics and /learner, so syncing works without one, as on iOS
      */
     fun initialize(
         context: Context,
@@ -195,8 +196,8 @@ object PersonalizationKit {
         _learnerService = LearnerService(prefs)
         _analytics = Analytics(_activityService!!, _learnerService!!, prefs)
 
-        // Configure remote sync if server info provided
-        if (serverUrl != null && apiKey != null) {
+        // Configure remote sync if server info provided (no key needed, as on iOS)
+        if (serverUrl != null) {
             if (analyticsCollectionName != null) {
                 _activityService?.configureRemoteSync(serverUrl, analyticsCollectionName, apiKey)
             }

@@ -45,9 +45,9 @@ class ActivityService(
      * Configure remote sync.
      * @param serverUrl Base server URL (e.g., "https://backend.namaz.live")
      * @param collectionName Analytics collection name
-     * @param apiKey API key for authentication
+     * @param apiKey Optional: sent as x-api-key when given. The backend doesn't need it
      */
-    fun configureRemoteSync(serverUrl: String, collectionName: String, apiKey: String) {
+    fun configureRemoteSync(serverUrl: String, collectionName: String, apiKey: String? = null) {
         this.analyticsUrl = "$serverUrl/analytics/$collectionName"
         this.apiKey = apiKey
         Log.d(TAG, "Remote sync configured: $analyticsUrl")
@@ -91,7 +91,7 @@ class ActivityService(
             }
 
             // Sync to remote if configured (matches iOS behavior)
-            if (didAppend && analyticsUrl != null && apiKey != null) {
+            if (didAppend && analyticsUrl != null) {
                 try {
                     logSingleActivityToRemote(activityLog)
                     markActivityReported(activityLog.id)
@@ -110,7 +110,6 @@ class ActivityService(
      */
     private suspend fun logSingleActivityToRemote(activityLog: ActivityLog) {
         val url = analyticsUrl ?: return
-        val key = apiKey ?: return
 
         val jsonBody = gson.toJson(activityLog)
         val requestBody = jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType())
@@ -119,7 +118,7 @@ class ActivityService(
             .url(url)
             .post(requestBody)
             .addHeader("Content-Type", "application/json")
-            .addHeader("x-api-key", key)
+            .withApiKey()
             .build()
 
         val response = httpClient.newCall(request).execute()
@@ -135,7 +134,6 @@ class ActivityService(
     fun bulkUploadActivitiesToRemote(minCount: Int = 1) {
         scope.launch {
             val url = analyticsUrl ?: return@launch
-            val key = apiKey ?: return@launch
 
             val activitiesToUpload = mutableListOf<ActivityLog>()
 
@@ -161,7 +159,7 @@ class ActivityService(
                     .url("$url/bulk")
                     .post(requestBody)
                     .addHeader("Content-Type", "application/json")
-                    .addHeader("x-api-key", key)
+                    .withApiKey()
                     .build()
 
                 val response = httpClient.newCall(request).execute()
@@ -294,4 +292,7 @@ class ActivityService(
     enum class ValueLogic {
         MAX, MIN, FIRST, LAST
     }
+
+    /** The backend checks no key on /analytics and /learner; one is sent only if the app gives it. */
+    private fun Request.Builder.withApiKey(): Request.Builder = apply { apiKey?.let { header("x-api-key", it) } }
 }
