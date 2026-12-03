@@ -72,18 +72,23 @@ class LearnerService(
         Log.d(TAG, "Remote sync configured: $learnerUrl")
     }
 
+    private val learnerIdLock = Any()
+
     /**
-     * Get or create the learner ID.
+     * Get or create the learner ID. Synchronized: at the first launch it is read from several
+     * threads at once (initialization on the main thread, activities logged and synced on
+     * background ones), and without the lock each of them could create its own ID, splitting
+     * the first activities between learners.
      */
     val learnerId: String
-        get() {
+        get() = synchronized(learnerIdLock) {
             var id = preferences.getString(LEARNER_ID_KEY, null)
             if (id == null) {
                 id = UUID.randomUUID().toString()
                 preferences.edit().putString(LEARNER_ID_KEY, id).apply()
                 Log.d(TAG, "🎓 Created new learner ID: $id")
             }
-            return id
+            id
         }
 
     /**
