@@ -54,6 +54,13 @@ class ActivityService(
     }
 
     /**
+     * The history to read. Until kickstart has loaded it (in the background, at start-up), it is
+     * read from the file directly, so a read at launch sees the progress instead of nothing (a
+     * lesson list drawn then showed every lesson locked).
+     */
+    private fun history(): List<ActivityLog> = localActivityHistory ?: retrieveLocalHistory().orEmpty()
+
+    /**
      * Initialize the activity service by loading local history.
      */
     fun kickstart() {
@@ -184,7 +191,7 @@ class ActivityService(
         value: String? = null,
         logic: ValueLogic = ValueLogic.MAX
     ): ActivityLog? {
-        val history = localActivityHistory ?: return null
+        val history = history()
 
         val filtered = history.filter {
             it.activityId == activityId &&
@@ -210,7 +217,7 @@ class ActivityService(
      * Get all activities of specific types.
      */
     fun getActivities(types: List<String>): List<ActivityLog> {
-        return localActivityHistory?.filter { types.contains(it.type) } ?: emptyList()
+        return history().filter { types.contains(it.type) }
     }
 
     /**
@@ -221,7 +228,7 @@ class ActivityService(
         type: String? = null,
         value: String? = null
     ): List<ActivityLog> {
-        var result = localActivityHistory ?: return emptyList()
+        var result: List<ActivityLog> = history()
 
         activityId?.let { id ->
             result = result.filter { it.activityId == id }.toMutableList()
@@ -240,7 +247,7 @@ class ActivityService(
      * Get a summary of max values by activity ID.
      */
     fun getSummary(): Map<String, String> {
-        val history = localActivityHistory ?: return emptyMap()
+        val history = history()
 
         return history.groupBy { it.activityId }
             .mapValues { (_, logs) ->
