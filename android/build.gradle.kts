@@ -24,7 +24,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        minSdk = 21
+        minSdk = 24
         // Gson reads and writes the logs and the learner by field name.
         consumerProguardFiles("consumer-rules.pro")
     }
